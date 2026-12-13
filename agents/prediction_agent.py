@@ -79,7 +79,10 @@ def predict(state):
             raw = raw[4:]
 
     # Step 6 — parse JSON and return updated state
-    parsed = json.loads(raw)
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {**state, "prediction": [{"error": "Could not parse prediction. Please try again."}]}
     return {**state, "prediction": parsed}
 
 def build_graph():

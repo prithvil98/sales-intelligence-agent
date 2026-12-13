@@ -41,6 +41,7 @@ def ask(cust_cd: str, query: str):
 def pre_visit_brief(cust_cd):
     customer_summary= customer_run(cust_cd=cust_cd,query="Give a full summary of this customer — credit status, order history, and product recommendations")
     predictions = predict_run(cust_cd=cust_cd)
+    days = get_days_since_last_order(cust_cd)
 
     prompt=f"""
     You are a sales intelligence assistant preparing a pre-visit brief for a field rep.
@@ -51,11 +52,14 @@ def pre_visit_brief(cust_cd):
     Order Quantity Predictions:
     {predictions}
 
+    Days since last order: {days}. If more than 40 days, explicitly flag this customer as CHURN RISK in the brief and include a re-engagement talking point.
+
     Write a concise pre-visit brief covering:
     1. Customer credit status and any risk flags
     2. Top recommended order quantities with confidence
     3. Key talking points for the rep
     Keep it under 200 words.
+    Do not mention or assume a visit date. No visit date has been provided.
     """
     llm= ChatGroq(
             model="openai/gpt-oss-20b",
