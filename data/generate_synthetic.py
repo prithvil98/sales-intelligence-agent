@@ -11,10 +11,15 @@ Run:
 import sqlite3
 import random
 import os
+import sys
 from datetime import datetime, timedelta
 from faker import Faker
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import config
+
 fake = Faker()
+Faker.seed(42)
 random.seed(42)
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sales_agent.db")
@@ -155,10 +160,21 @@ PRODUCTS = [
 CUST_TYPES   = ["Retailer", "Wholesaler", "Minimarket", "Supermarket"]
 HIER3_VALUES = ["NORTH", "SOUTH", "EAST", "WEST", "CENTRAL"]
 
+# ─── PLANTED SCENARIOS (customer number -> behaviour) ────────────────────────
+# Customer IDs are CT00000000NN. Customers 1-15 are planted so tests can assert
+# on them; 16+ are random but seeded. As-of date comes from config.today().
+LAST_ORDER_DAYS_AGO = {2: 60, 3: 38, 4: 45, 5: 44, 15: 60}    # exact days since last order
+CREDIT_UTILIZATION  = {6: 0.97, 7: 0.85, 8: 0.95, 15: 0.97}   # exact outstanding / limit
+STEADY              = {1, 6, 7, 8, 10, 11, 12, 13, 14}        # order every month, fixed day
+NEW_CUSTOMER        = 9                                       # first order 2 months ago
+GROWING, SHRINKING, SEASONAL, SKIPPED, ERRATIC = 10, 11, 12, 13, 14
+LAST_PLANTED        = 15
+SEASONAL_PRODUCTS   = {"PRD-011", "PRD-019", "PRD-020"}       # Nov/Dec bump (all customers)
+
 # ─── HELPERS ─────────────────────────────────────────────────────────────────
 
 def months_back(n):
-    today = datetime.today()
+    today = config.today()
     month = today.month - n
     year  = today.year
     while month <= 0:
@@ -168,6 +184,26 @@ def months_back(n):
 
 def fmt(dt):
     return dt.strftime("%Y-%m-%d")
+
+def build_visits(idx):
+    """Visit dates for one customer: one per month, never after the as-of date."""
+    as_of  = config.today()
+    visits = []
+    for m in range(config.HISTORY_MONTHS - 1, -1, -1):
+        if idx == NEW_CUSTOMER and m > 2:
+            continue                                   # brand new: only last 3 months
+        planted = idx <= LAST_PLANTED
+        if not planted and random.random() < 0.10:
+            continue                                   # natural skipped month
+        day   = 8 if planted else random.randint(1, 28)
+        visit = months_back(m).date().replace(day=day)
+        if visit <= as_of:
+            visits.append(visit)
+
+    if idx in LAST_ORDER_DAYS_AGO:                     # plant an exact last-order date
+        last   = as_of - timedelta(days=LAST_ORDER_DAYS_AGO[idx])
+        visits = [v for v in visits if v <= last - timedelta(days=28)] + [last]
+    return visits
 
 # ─── MAIN ─────────────────────────────────────────────────────────────────────
 
@@ -204,18 +240,16 @@ def generate():
     cur.executemany("INSERT INTO M_SALESMAN VALUES (?,?,?,?)", salesmen)
     print(f"✓ M_SALESMAN         — {len(salesmen)} records")
 
-    # 5. Customers (with embedded scenarios)
-    #    CT0000000001–0005 → churn risk   (no orders last 40+ days)
-    #    CT0000000006–0008 → credit risk  (outstanding > 85% of limit)
-    #    CT0000000009–0013 → dropout      (no orders last 3 months)
+    # 5. Customers (customers 1-15 are planted scenarios, see PLANTED SCENARIOS)
     customers = []
-    for i in range(1, 101):
+    for i in range(1, config.NUM_CUSTOMERS + 1):
         cust_cd      = f"CT{i:010d}"
-        credit_limit = random.choice([5000, 10000, 20000, 30000, 50000])
-        outstanding  = round(
-            credit_limit * random.uniform(0.85, 0.98) if i in range(6, 9)
-            else credit_limit * random.uniform(0.05, 0.60), 2
-        )
+        if i in CREDIT_UTILIZATION:
+            credit_limit = 20000
+            outstanding  = round(credit_limit * CREDIT_UTILIZATION[i], 2)
+        else:
+            credit_limit = random.choice([5000, 10000, 20000, 30000, 50000])
+            outstanding  = round(credit_limit * random.uniform(0.05, 0.60), 2)
         customers.append((
             cust_cd, dist_codes[i % len(dist_codes)],
             fake.company(), random.choice(CUST_TYPES), random.choice(HIER3_VALUES),
@@ -238,13 +272,13 @@ def generate():
 
     # 7. Route assignment + 8. Route plan
     sm_codes    = [s[0] for s in salesmen]
-    today       = datetime.today()
+    today       = config.today()
     route_assign, route_plan = [], []
 
     for idx, (cust_cd, dist_cd, *_) in enumerate(customers):
         sm_cd  = sm_codes[idx % len(sm_codes)]
         cycle  = random.choice(["WK", "FN"])
-        route_assign.append((dist_cd, sm_cd, f"CYC-{cycle}", cust_cd, fmt(months_back(12)), None))
+        route_assign.append((dist_cd, sm_cd, f"CYC-{cycle}", cust_cd, fmt(months_back(config.HISTORY_MONTHS)), None))
         visit_dt = today + timedelta(days=random.randint(1, 7))
         for _ in range(4):
             route_plan.append((dist_cd, sm_cd, cust_cd, fmt(visit_dt)))
@@ -265,24 +299,33 @@ def generate():
         for cust_cd, *_ in customers
     }
 
+    cust_products[f"CT{SEASONAL:010d}"]["PRD-019"] = 20   # seasonal customer must buy the seasonal product
+
     history_rows, monthly_totals = [], {}
+    as_of = config.today()
 
     for cust_cd, dist_cd, *_ in customers:
         cust_idx = int(cust_cd[-4:])
-        for m in range(12, 0, -1):
-            order_dt     = months_back(m)
-            year, month  = order_dt.year, order_dt.month
-
-            if cust_idx <= 5 and m <= 2:        continue  # churn scenario
-            if 9 <= cust_idx <= 13 and m <= 3:  continue  # dropout scenario
-            if random.random() < 0.10:           continue  # natural skip
-
-            visit_dt      = order_dt.replace(day=random.randint(1, 28))
+        for visit_dt in build_visits(cust_idx):
+            year, month   = visit_dt.year, visit_dt.month
+            k             = (as_of.year - year) * 12 + as_of.month - month   # months back
+            progress      = 1 - k / (config.HISTORY_MONTHS - 1)              # 0 oldest .. 1 newest
             monthly_sales = 0.0
 
-            for prd_cd, base_qty in cust_products[cust_cd].items():
-                seasonal = 1.3 if month in [11, 12] else 1.0
-                qty  = max(1, round(base_qty * random.uniform(0.8, 1.2) * seasonal))
+            for pos, (prd_cd, base_qty) in enumerate(cust_products[cust_cd].items()):
+                if cust_idx == SKIPPED and pos == 0 and k % 2 == 1:
+                    continue                                  # first product bought every other month
+                seasonal = 1.0
+                if month in (11, 12) and prd_cd in SEASONAL_PRODUCTS:
+                    seasonal = 2.5 if cust_idx == SEASONAL else 1.3
+                if cust_idx == ERRATIC:
+                    noise = random.uniform(0.1, 3.0)
+                elif cust_idx <= LAST_PLANTED:
+                    noise = random.uniform(0.95, 1.05)
+                else:
+                    noise = random.uniform(0.8, 1.2)
+                trend = 0.5 + progress if cust_idx == GROWING else 1.5 - progress if cust_idx == SHRINKING else 1.0
+                qty  = max(1, round(base_qty * noise * seasonal * trend))
                 amt  = round(qty * prd_price[prd_cd], 4)
                 disc = round(amt * random.uniform(0.00, 0.05), 4)
                 foc  = round(amt * random.uniform(0.00, 0.02), 4)

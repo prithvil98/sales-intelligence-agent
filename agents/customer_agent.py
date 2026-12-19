@@ -11,6 +11,7 @@ from langchain_groq import ChatGroq
 from tools.customer_tools import get_customer_info, get_order_history
 from rag.retriever import search_query
 from dotenv import load_dotenv
+import config
 import json
 
 load_dotenv(override=True)
@@ -49,7 +50,7 @@ def synthesize(state):
 
     prompt += f"Answer in 3-5 sentences. Be specific, use the data provided.\n\n"
 
-    llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0)
+    llm = ChatGroq(model=config.LLM_MODEL, temperature=0)
     response = llm.invoke(prompt)
     return {**state, "answer": response.content}
 

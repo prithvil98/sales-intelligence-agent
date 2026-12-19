@@ -1,16 +1,14 @@
 import sqlite3
-import os
-from datetime import datetime, timedelta
-
-DB_PATH= os.path.join(os.path.dirname(__file__), "..", "data", "sales_agent.db")
+from datetime import timedelta
+import config
 
 def _conn():
-    conn=sqlite3.connect(DB_PATH)
+    conn=sqlite3.connect(config.DB_PATH)
     conn.row_factory=sqlite3.Row
     return conn
 
 def get_sales_data(cust_cd,prd_cd= None):
-    cutoff = (datetime.today() - timedelta(days=12 * 30)).strftime("%Y-%m-%d")
+    cutoff = (config.today() - timedelta(days=12 * 30)).strftime("%Y-%m-%d")
 
     # Build query and params dynamically
     where = "h.CUST_CD = ? AND h.VISIT_DT >= ?"

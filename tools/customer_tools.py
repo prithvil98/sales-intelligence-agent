@@ -1,11 +1,9 @@
 import sqlite3
-import os
 from datetime import datetime, timedelta
-
-DB_PATH= os.path.join(os.path.dirname(__file__), "..", "data", "sales_agent.db")
+import config
 
 def _conn():
-    conn=sqlite3.connect(DB_PATH)
+    conn=sqlite3.connect(config.DB_PATH)
     conn.row_factory=sqlite3.Row
     return conn
 
@@ -23,7 +21,7 @@ def get_customer_info(cust_cd):
 
 
 def get_order_history(cust_cd, months=6):
-    cutoff = (datetime.today() - timedelta(days=months * 30)).strftime("%Y-%m-%d")
+    cutoff = (config.today() - timedelta(days=months * 30)).strftime("%Y-%m-%d")
     query = """SELECT h.PRD_CD, p.PRD_DESC,
        strftime('%Y-%m', h.VISIT_DT) AS order_month,
        SUM(h.INV_QTY_SML) AS total_qty,
@@ -58,8 +56,8 @@ def get_days_since_last_order(cust_cd):
     if (r['LAST_DT'])== None:
         return 9999
     else:
-        last_date= datetime.strptime(r["LAST_DT"], "%Y-%m-%d")
-        no_of_days= (datetime.today()- last_date).days
+        last_date= datetime.strptime(r["LAST_DT"], "%Y-%m-%d").date()
+        no_of_days= (config.today()- last_date).days
         return int(no_of_days)
 
 

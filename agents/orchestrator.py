@@ -3,6 +3,7 @@ from agents.customer_agent import run as customer_run
 from tools.customer_tools import get_days_since_last_order
 from langchain_groq import ChatGroq
 from dotenv import load_dotenv
+import config
 
 load_dotenv(override=True)
 
@@ -17,7 +18,7 @@ def route(query:str)->str:
     Respond with only one word: prediction or customer"""
 
     llm=ChatGroq(
-        model="openai/gpt-oss-20b",
+        model=config.LLM_MODEL,
         temperature=0
     )
 
@@ -62,7 +63,7 @@ def pre_visit_brief(cust_cd):
     Do not mention or assume a visit date. No visit date has been provided.
     """
     llm= ChatGroq(
-            model="openai/gpt-oss-20b",
+            model=config.LLM_MODEL,
             temperature=0
         )
     
@@ -84,7 +85,7 @@ def churn_risk_check(cust_cd: str) -> str:
         Keep it under 100 words.
         """
         llm = ChatGroq(
-            model="openai/gpt-oss-20b",
+            model=config.LLM_MODEL,
             temperature=0,
             model_kwargs={"tool_choice": "none"}
         )

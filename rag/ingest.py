@@ -1,7 +1,10 @@
 import os
+import sys
 import chromadb
 from chromadb.utils import embedding_functions
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import config
 
 DOCS_DIR   = os.path.join(os.path.dirname(__file__), "..", "data", "knowledge_docs")
 CHROMA_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "chroma_db")
@@ -29,7 +32,7 @@ def chunk_text(text,size,overlap):
 def ingest():    
     # Step 1 — create ChromaDB client
     ef= embedding_functions.SentenceTransformerEmbeddingFunction(
-        model_name="all-MiniLM-L6-v2"
+        model_name=config.EMBEDDING_MODEL
     )
     client=chromadb.PersistentClient(CHROMA_DIR)
 

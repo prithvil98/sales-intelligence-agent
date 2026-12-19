@@ -5,6 +5,7 @@ from tools.prediction_tools import get_sales_data
 import os
 import json
 from dotenv import load_dotenv
+import config
 
 load_dotenv(override=True)
 
@@ -64,7 +65,7 @@ def predict(state):
     #Step4 Calling Chatgroq
 
     llm= ChatGroq(
-        model="openai/gpt-oss-20b",
+        model=config.LLM_MODEL,
         temperature=0
     )
 
