@@ -1,5 +1,10 @@
 from datetime import date
 import os
+from dotenv import load_dotenv
+
+# Load secrets (GROQ_API_KEY) from the project's .env once, for every entry point.
+# Explicit path so it works no matter which folder the app is started from.
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 AS_OF_DATE=date(2026, 12, 15)
 # Absolute path, so it works from any working directory.
