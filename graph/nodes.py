@@ -7,6 +7,8 @@ from tools.customer_tools import get_customer_info,get_order_history,get_days_si
 from tools.prediction_tools import get_sales_data
 import json
 from graph.state import Intent
+from rules.churn import churn_status
+from rules.credit import credit_decision
 
 ROUTER_PROMPT = """You route questions for a sales assistant.
 Pick every intent needed to answer the question. Use only these intents:
@@ -36,6 +38,8 @@ def classify_intent(state: GraphState) -> dict:
 
 def customer_info_node(state):
     data = get_customer_info(state["cust_cd"])
+    if "error" not in data:
+        data["credit"] = credit_decision(data["OUTSTANDING_BAL"], data["CUST_CRDLMT"])
     return {"results": [{"intent": "customer_info", "data": data}]}
 
 def order_history_node(state):
@@ -44,13 +48,7 @@ def order_history_node(state):
 
 def churn_check_node(state):
     days = get_days_since_last_order(state["cust_cd"])
-    if days >= config.CHURN_RISK_DAYS:
-        status = "churn_risk"
-    elif days >= config.CHURN_WARNING_DAYS:
-        status = "warning"
-    else:
-        status = "active"
-    data = {"days_since_last_order": days, "status": status}
+    data = {"days_since_last_order": days, "status": churn_status(days)}
     return {"results": [{"intent": "churn_check", "data": data}]}
 
 def policy_node(state):
@@ -75,6 +73,9 @@ Quote numbers exactly as given. If a fact is missing, say so. Do not invent anyt
 Write in plain sentences, without quote marks around values.
 Keep it short and give one practical suggestion for the salesperson.
 Suggestions must be simple actions such as calling or visiting the customer. Never mention discounts, prices or offers unless they appear in the facts.
+If the facts include a credit action, state it in plain words, and make sure your suggestion never conflicts with it (for example, never suggest taking an order when the action says not to).
+Do not show internal field names or codes (such as CUST_HIER3, DIST_CD or credit_block). Use plain words.
+Leave out the street address.
 
 Question: {query}
 
