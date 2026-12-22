@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from tools.customer_tools import get_customer_info
 import sys
 import os
-from graph.build import app as graph_app
+from graph.run import run_graph, pre_visit_brief, churn_risk_check
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -17,10 +17,6 @@ class CustomerRequest(BaseModel):
     cust_cd: str
 
 
-def run_graph(cust_cd, query):
-    result = graph_app.invoke({"query": query, "cust_cd": cust_cd, "results": []})
-    return result["answer"]
-
 #Main endpoint with cust_cd and query to get the answer
 @app.post("/ask")
 def ask_question(request: AskRequest):
@@ -28,11 +24,11 @@ def ask_question(request: AskRequest):
 
 @app.post("/pre-visit-brief")
 def visit_brief(request: CustomerRequest):
-    return {"brief": run_graph(request.cust_cd, "Give a pre-visit brief: customer profile and credit, recent orders, churn status, recommended products, and expected demand.")}
+    return {"brief": pre_visit_brief(request.cust_cd)}
 
 @app.post("/churn-risk")
 def churn_risk(request: CustomerRequest):
-    return {"churn_risk": run_graph(request.cust_cd, "Is this customer at risk of churning?")}
+    return {"churn_risk": churn_risk_check(request.cust_cd)}
 
 @app.get("/customer/{cust_cd}")
 def customer_info(cust_cd: str):

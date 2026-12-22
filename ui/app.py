@@ -3,7 +3,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agents.orchestrator import ask, pre_visit_brief, churn_risk_check
+from graph.run import run_graph as ask, pre_visit_brief, churn_risk_check
 
 st.set_page_config(page_title="Sales Intelligence Agent", layout="wide")
 st.title("Sales Intelligence Agent")

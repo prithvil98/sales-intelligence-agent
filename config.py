@@ -31,5 +31,17 @@ CREDIT_COLLECT_UTILIZATION = 0.85
 CREDIT_BLOCK_UTILIZATION = 0.95
 CREDIT_COLLECT_FRACTION = 0.50  # collect at least 50% of outstanding in the collect band
 
+# Forecast engine (forecast/). Simple, explainable methods chosen by backtest.
+# Backtest = predict each of the last FORECAST_TEST_MONTHS known months from the
+# months before it, and keep the method with the lowest average error.
+FORECAST_MIN_TRAIN = 3          # months of history needed before the first test point
+FORECAST_TEST_MONTHS = 6        # how many recent months the backtest scores
+FORECAST_SEASON = 12            # seasonal naive looks back one year
+# Confidence from history length and relative error (backtest MAE / recent mean).
+FORECAST_HIGH_MIN_HISTORY = 12
+FORECAST_HIGH_MAX_REL_ERROR = 0.25
+FORECAST_MED_MIN_HISTORY = 6
+FORECAST_MED_MAX_REL_ERROR = 0.50
+
 def today():
     return AS_OF_DATE

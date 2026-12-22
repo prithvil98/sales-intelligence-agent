@@ -5,6 +5,7 @@ from graph.state import RouterOutput
 from tools.customer_tools import get_customer_info,get_order_history,get_days_since_last_order
 #from rag.retriever import search_query
 from tools.prediction_tools import get_sales_data
+from forecast.engine import forecast_customer
 import json
 from graph.state import Intent
 from rules.churn import churn_status
@@ -57,15 +58,23 @@ def policy_node(state):
     return {"results": [{"intent": "policy", "data": {"chunks": chunks}}]}
         
 def forecast_node(state):
-    data = get_sales_data(state["cust_cd"])
-    return {"results": [{"intent": "forecast", "data": {"products": data}}]}
-    
+    # Real engine: backtested simple methods, no LLM involved (see forecast/).
+    data = forecast_customer(state["cust_cd"])
+    return {"results": [{"intent": "forecast", "data": data}]}
+
 
 def recommendation_node(state):
-    products = get_sales_data(state["cust_cd"])
-    ranked = sorted(products, key=lambda p: p["l3m_mean"], reverse=True)
-    top = ranked[:3]
-    data = {"top_products": [{"PRD_CD": p["PRD_CD"], "PRD_DESC": p["PRD_DESC"], "l3m_mean": p["l3m_mean"]} for p in top]}
+    # Recommend what the customer is most likely to need next: top 3 by forecast.
+    forecast = forecast_customer(state["cust_cd"])
+    top = forecast["products"][:3]
+    data = {
+        "forecast_month": forecast["forecast_month"],
+        "top_products": [
+            {"PRD_CD": p["PRD_CD"], "PRD_DESC": p["PRD_DESC"],
+             "forecast_qty": p["forecast_qty"], "confidence": p["confidence"]}
+            for p in top
+        ],
+    }
     return {"results": [{"intent": "recommendation", "data": data}]}
 
 COMPOSE_PROMPT = """You are a sales assistant. Answer the question using ONLY the facts below.
@@ -76,6 +85,7 @@ Suggestions must be simple actions such as calling or visiting the customer. Nev
 If the facts include a credit action, state it in plain words, and make sure your suggestion never conflicts with it (for example, never suggest taking an order when the action says not to).
 Do not show internal field names or codes (such as CUST_HIER3, DIST_CD or credit_block). Use plain words.
 Leave out the street address.
+For a forecast, give the forecast month and the top few products with their forecast quantity and confidence, and say in plain words what each is based on (the "basis" field). If confidence is Low, say the number is uncertain. Never call a forecast a guarantee.
 
 Question: {query}
 
